@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 python train.py \
-    --experiment_name "hyper_v4" \
+    --experiment_name "train" \
     --epochs 1 \
     --batchsize 1 \
     --grpo_n 4 \

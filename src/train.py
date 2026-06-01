@@ -93,8 +93,6 @@ async def main(args):
             batch_data = copy.deepcopy(shuffled_data[batch_start:batch_end])
 
             rollout_filename = cur_step_dir / "rollouts.jsonl"
-            # # 初始化/加载 rollouts
-            # rollouts = load_rollouts(rollout_file_name)
 
             if step > 0:
                 prev_experience_filename = experiment_dir / f"step_{step}" / "experiences.json"
@@ -154,9 +152,7 @@ async def main(args):
                 new_experiences = updater.run(
                     rollouts=rollouts,
                     experiences=experiences,
-                    save_dir=cur_step_dir, #NOTE: double check
-                    cur_step=step,
-                    prune_step=args.prune_step,
+                    save_dir=cur_step_dir,
                     max_operations=args.max_update_operations,
                     max_workers=args.max_workers
                 )
@@ -175,10 +171,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--experiment_name", type=str, required=True, help="Name of the experiment")
     
     # Dataset settings
-    # parser.add_argument("--train_dataset", type=str, required=True, help="Training dataset name")
-    # parser.add_argument("--val_dataset", type=str, required=True, help="Validation dataset name")
-    # parser.add_argument("--category", type=str, default=None, help="Category filter (e.g., Airport) - required for webnlg")
-    # parser.add_argument("--relation_num", type=int, default=None, help="Number of relations filter - required for webnlg")
     parser.add_argument("--train_dataset_truncate", type=int, default=None, help="Truncate train dataset to N samples")
     parser.add_argument("--val_dataset_truncate", type=int, default=None, help="Truncate val dataset to N samples")
     
@@ -210,12 +202,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Truncate loaded experiences to at most N when formatting the extraction prompt (None keeps all)",
     )
-
-    # Experience prune settings
-    parser.add_argument("--prune_step", type=int, default=0, help="Prune experience pool every N steps (0 disables)")
-    
-    # Agent settings
-    # parser.add_argument("--use_agent", action="store_true", help="Use LangGraph two-node agent instead of ChatOpenAI")
     return parser
 
 

@@ -219,22 +219,6 @@ class KnowledgeGraphEvaluator:
             return [False] * len(target_texts)
 
     def verify_func(self, sample: Dict, gold_knowledge: List[Dict], llm_as_judger: bool = False) -> float:
-        """Verify predicted relationship knowledge against gold standard.
-
-        使用严格的一对一匹配策略来评估预测的知识图谱三元组:
-        1. 检查实体对是否对齐: 将entity名字sort后作为canonical key(忽略方向性)
-        2. 对齐的实体之间进行关系的语义匹配: pred和gold之间的relation进行语义匹配
-        3. 实现一对一映射: 每个gold三元组最多只能被匹配一次,防止重复计数
-        4. 计算precision, recall, F1指标
-        
-        Args:
-            pred_knowledge: List of predicted relationships, each with keys: 'source_entity', 'target_entity', 'relation_type'
-            gold_knowledge: List of gold standard relationships, each with keys: 'source_entity', 'target_entity', 'relation_type'
-            llm_as_judger: Reserved for future LLM-based verification (not yet implemented)
-            
-        Returns:
-            float: F1 score (range [0.0, 1.0])
-        """
         if not gold_knowledge:
             return 0.0
         
@@ -246,7 +230,6 @@ class KnowledgeGraphEvaluator:
         from collections import defaultdict
 
         if self.verify_only_semantic:
-            # 纯语义匹配模式: 基于完整三元组文本进行匹配
             gold_relation_descriptions = []
             for gold_rel in gold_knowledge:
                 gold_relation_descriptions.append(
@@ -260,7 +243,6 @@ class KnowledgeGraphEvaluator:
                     or f"{pred_rel.get('nodes', '')} {pred_rel.get('type', '')}"
                 )
 
-            # 批量计算embeddings
             try:
                 pred_embeddings = np.array(self.embedding_model.embed_documents(
                     pred_relation_descriptions
@@ -269,24 +251,22 @@ class KnowledgeGraphEvaluator:
                     gold_relation_descriptions
                 ))
                 
-                # 计算相似度矩阵 [num_preds, num_golds]
                 similarity_matrix = cosine_similarity(pred_embeddings, gold_embeddings)
                 
             except Exception as e:
                 logger.error(f"Failed to compute embeddings for semantic matching: {e}")
                 return 0.0
             
-            # 贪婪一对一匹配
             true_positives = 0
             used_gold_indices = set()
-            match_info_list = []  # 记录匹配详情
+            match_info_list = []
             
             row_ind, col_ind = linear_sum_assignment(similarity_matrix, maximize=True)
-            # 统计有效匹配
+
             matched_scores = similarity_matrix[row_ind, col_ind]
             valid_mask = matched_scores >= self.similarity_threshold
             true_positives = int(valid_mask.sum())
-            # 记录匹配详情（可选）
+
             match_info_list = []
             for i, (pred_idx, gold_idx) in enumerate(zip(row_ind, col_ind)):
                 match_info_list.append({
@@ -299,60 +279,7 @@ class KnowledgeGraphEvaluator:
                 })
 
             used_gold_indices = set(col_ind[valid_mask])
-            # for pred_idx in range(len(pred_knowledge)):
-            #     similarities = similarity_matrix[pred_idx]
-                
-            #     # 找到未被使用的候选gold中相似度最高的
-            #     best_gold_idx = -1
-            #     best_similarity = -1.0
-                
-            #     for gold_idx in range(len(gold_knowledge)):
-            #         if gold_idx in used_gold_indices:
-            #             continue
-                    
-            #         if similarities[gold_idx] > best_similarity:
-            #             best_similarity = similarities[gold_idx]
-            #             best_gold_idx = gold_idx
-                
-            #     # 记录匹配详情
-            #     match_info = {
-            #         'pred_idx': pred_idx,
-            #         'pred_text': pred_relation_descriptions[pred_idx],
-            #         'best_gold_idx': best_gold_idx,
-            #         'best_gold_text': gold_relation_descriptions[best_gold_idx] if best_gold_idx != -1 else None,
-            #         'similarity': float(best_similarity),
-            #         'matched': False
-            #     }
-                
-            #     # 如果最高相似度超过阈值,则匹配成功
-            #     if best_similarity >= self.similarity_threshold and best_gold_idx != -1:
-            #         true_positives += 1
-            #         used_gold_indices.add(best_gold_idx)
-            #         match_info['matched'] = True
-                
-            #     match_info_list.append(match_info)
-            
-            # # 打印匹配详情
-            # print("\n" + "="*80)
-            # print("[SEMANTIC MODE] Matching Details:")
-            # print("="*80)
-            # for detail in match_info_list:
-            #     status = "✓ MATCH" if detail['matched'] else "✗ NO MATCH"
-            #     print(f"\nPred[{detail['pred_idx']}]: {detail['pred_text']}")
-            #     if detail['best_gold_idx'] != -1:
-            #         print(f"  → Gold[{detail['best_gold_idx']}]: {detail['best_gold_text']}")
-            #         print(f"  → Similarity: {detail['similarity']:.4f} (threshold: {self.similarity_threshold}) {status}")
-            #     else:
-            #         print(f"  → No available gold candidate")
-            
-            # 打印未匹配的gold
             unmatched_gold = set(range(len(gold_knowledge))) - used_gold_indices
-            # if unmatched_gold:
-            #     print("\n" + "-"*80)
-            #     print("Unmatched Gold Standards:")
-            #     for gold_idx in sorted(unmatched_gold):
-            #         print(f"  Gold[{gold_idx}]: {gold_relation_descriptions[gold_idx][:80]}...")
-            # print("="*80 + "\n")
 
             match_details = {
                 "matched_info": match_info_list,
@@ -365,8 +292,7 @@ class KnowledgeGraphEvaluator:
                 ],
                 "threshold": self.similarity_threshold, 
             }
-            
-            # 计算指标
+
             num_predictions = len(pred_knowledge)
             num_gold = len(gold_knowledge)
             
@@ -385,8 +311,8 @@ class KnowledgeGraphEvaluator:
             sample["recall"] = float(recall)
             sample["f1"] = float(f1)
             sample["tp"] = true_positives
-            sample["fp"] = num_predictions - true_positives  # FP = 预测数 - TP
-            sample["fn"] = num_gold - true_positives  # FN = gold数 - TP
+            sample["fp"] = num_predictions - true_positives
+            sample["fn"] = num_gold - true_positives
             
             return {
                 "precision": float(precision),
@@ -400,6 +326,3 @@ class KnowledgeGraphEvaluator:
             
         else:
             raise NotImplementedError("only semantic matching is supported now")
-    
-if __name__ == "__main__":
-    ...

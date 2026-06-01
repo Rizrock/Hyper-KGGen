@@ -13,7 +13,6 @@ from tqdm import tqdm
 from collections import defaultdict
 from pydantic import BaseModel
 
-# from langgraph.graph.state import CompiledStateGraph
 from langchain_openai import ChatOpenAI
 
 from verify import KnowledgeGraphEvaluator
@@ -24,7 +23,6 @@ data_dir = Path(os.environ["DATA_DIR"])
 
 @dataclass
 class RolloutConfig:
-    """Rollout配置"""
     rollout_concurrency: int = 16
     task_timeout: float = 3600
     max_retries: int = 3
@@ -36,7 +34,6 @@ class RolloutConfig:
     
     @classmethod
     def from_args(cls, args) -> "RolloutConfig":
-        """从argparse参数构建配置"""
         return cls(
             rollout_concurrency=args.rollout_concurrency,
             task_timeout=args.rollout_task_timeout,
@@ -47,7 +44,6 @@ class RolloutConfig:
 
 @dataclass
 class RolloutResult:
-    """Rollout结果"""
     rollouts: list[dict]
     stats: dict[str, float]
 
@@ -92,7 +88,6 @@ async def rollout_dataset(
         rollouts = existing_rollouts
     else:
         for sample in data:
-            # 初始数据检查
             assert "text" in sample and "groundtruth" in sample
         rollouts = [{"runid": i, **sample} for i, sample in enumerate(data)]
     save_rollouts(rollouts, rollout_filename)
@@ -100,8 +95,9 @@ async def rollout_dataset(
     # create task queue
     task_queue = asyncio.Queue()
     pending_tasks_count = 0
-    # 为每个未处理的样本加入队列
     for sample in rollouts:
+        if sample.get("skipped") or sample.get("error"):
+            continue
         if "reasoning_trajectory" not in sample or len(sample["reasoning_trajectory"]) == 0:
             sample_with_retry = copy.deepcopy(sample)
             sample_with_retry["retry_count"] = 0
@@ -114,14 +110,7 @@ async def rollout_dataset(
             sample = await task_queue.get()
             task_start_time = time.time()
             try:
-                # # 根据模式选择输入: agent用text, ChatOpenAI用prompt
-                # if use_agent:
-                #     input_data = sample["text"]
-                # else:
-                #     input_data = sample.get("prompt", sample["text"])
                 input_data = sample["prompt"]
-                
-                # 调用 agent 获取结构化输出 (RelationshipKnowledgeList)
                 res = await asyncio.wait_for(
                     agent.ainvoke(input_data),
                     timeout=config.task_timeout
@@ -129,7 +118,6 @@ async def rollout_dataset(
                 
                 task_end_time = time.time()
                 
-                # 处理多个三元组
                 predicted_edges = []
                 for edge in res.edges:
                     predicted_edges.append({
@@ -148,12 +136,6 @@ async def rollout_dataset(
                 )
                 verify_info =  verify_func(sample, sample["groundtruth"])
                 sample["reward"] = verify_info["f1"]
-                # sample["precision"] = verify_info["precision"]
-                # sample["recall"] = verify_info["recall"]
-                # sample["tp"] = verify_info["tp"]
-                # sample["fp"] = verify_info["fp"]
-                # sample["fn"] = verify_info["fn"]
-                
                 
                 # Task succeeded
                 rollouts[sample["runid"]] = sample
@@ -176,6 +158,8 @@ async def rollout_dataset(
                             "reasoning_trajectory": [],
                             "predicted_edges": [],
                             "error": error_info,
+                            "skipped": True,
+                            "skip_reason": type(e).__name__,
                             "reward": 0,
                             "precision": 0,
                             "recall": 0,
@@ -208,10 +192,6 @@ async def rollout_dataset(
     return RolloutResult(rollouts=rollouts, stats=stats)
 
 async def main(args):
-    """
-    推理主函数，直接使用rollout_dataset获得给定数据集的推理结果。
-    使用与 train.py 一致的调用逻辑。
-    """
     from utils import load_dataset, format_sample_with_prompt
     from schema import EdgeList
     from prompts import EDGE_EXTRACTION_PROMPT
@@ -227,7 +207,7 @@ async def main(args):
 
     # Create extraction model with EdgeList schema (consistent with train.py)
     extraction_agent = ChatOpenAI(
-        model_name="gpt-4o-mini",
+        model_name="gpt-5-mini",
         temperature=args.rollout_temperature,
     ).with_structured_output(EdgeList)
 
@@ -255,11 +235,6 @@ async def main(args):
         max_experiences=args.max_experiences,
     )
     
-    # Duplicate for Pass@k evaluation
-    if args.pass_k > 1:
-        formatted_test_data = formatted_test_data * args.pass_k
-        print(f"Duplicated to {len(formatted_test_data)} records for Pass@{args.pass_k} evaluation")
-
     # Setup output directory
     experiment_dir = Path(args.output_dir) / args.experiment_name
     os.makedirs(experiment_dir, exist_ok=True)
@@ -323,7 +298,6 @@ if __name__ == "__main__":
     )
     
     # Evaluation settings
-    parser.add_argument("--pass_k", type=int, default=1, help="Number of rollouts per sample for Pass@K")
     parser.add_argument("--similarity_threshold", type=float, default=0.75, help="Similarity threshold for verification")
     parser.add_argument("--cache_size", type=int, default=1000, help="Cache size for evaluator")
     
@@ -336,9 +310,6 @@ if __name__ == "__main__":
     parser.add_argument("--verify_only_semantic", type=bool, default=True, help="Only use semantic similarity for verification")
     parser.add_argument("--embedding_type", type=str, default="api", choices=["local", "api"], help="Embedding type: 'local' for SentenceTransformer, 'api' for OpenAI API")
     
-    # Agent settings
-    # parser.add_argument("--use_agent", action="store_true", help="Use LangGraph two-node agent instead of ChatOpenAI")
-    
     # Quality evaluation settings
     parser.add_argument("--eval_quality", action="store_true", help="Run LLM-based knowledge quality evaluation after rollouts")
     parser.add_argument("--quality_eval_concurrency", type=int, default=8, help="Concurrency for quality evaluation LLM calls")
@@ -347,4 +318,3 @@ if __name__ == "__main__":
     
     # Run main
     asyncio.run(main(args))
-

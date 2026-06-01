@@ -1,14 +1,8 @@
 from pydantic import BaseModel, Field, model_validator
 
 class Edge(BaseModel):
-    """超图超边模型"""
 
     reasoning_trajectory: str = Field(
-        # description=(
-        #     "Explain WHY this relation holds between the linked nodes, at a semantic level. "
-        #     "Avoid dry syntactic parsing or copying exact quotes; focus on the implication chain. "
-        #     "Suggested format: 'Context suggests [Situation] -> This implies [Interaction] -> Therefore [Relation]'."
-        # ),
         description=(
             "Explain WHY this relationship holds between the linked nodes, at a semantic level. "
             "Avoid dry syntactic parsing or copying exact quotes; focus on the implication chain. "
@@ -17,7 +11,6 @@ class Edge(BaseModel):
         ),
         examples=[
             "TRIGGER: a role/position is stated together with an explicit time span | NODE_SELECTION: include Vladimir Mitrofanovich Orlov + Soviet Naval Forces + July 1931 + July 1937 because the position is defined as time-bounded and the dates are essential qualifiers | TYPE: type=command_position"
-            # "The text mentions Musk created SpaceX. 'Created' in a business context implies he is the founder. -> Relation: founded"
         ]
     )
     linked_nodes: list[str] = Field(

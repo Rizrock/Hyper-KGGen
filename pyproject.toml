@@ -3,8 +3,12 @@ name = "hyper-kggen"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
+    "langchain-core>=1.4.0",
     "langchain-openai>=1.2.2",
+    "langchain-text-splitters>=1.1.2",
+    "langgraph>=1.2.2",
     "numpy>=2.4.6",
+    "ontomem>=0.2.3",
     "pydantic>=2.13.4",
     "python-dotenv>=1.2.2",
     "scikit-learn>=1.8.0",

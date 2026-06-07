@@ -381,26 +381,6 @@ if __name__ == "__main__":
             print("  No hypergraph generated")
         
         print("\n" + "=" * 60)
-        print("=== Chunk ID to Text Mapping ===")
-        print("=" * 60)
-        chunk_id_to_text = result.get("chunk_id_to_text")
-        if chunk_id_to_text:
-            for chunk_id, chunk_text in chunk_id_to_text.items():
-                print(f"\n  Chunk ID: {chunk_id}")
-                print(f"  Text (first 100 chars): {chunk_text[:100]}...")
-        else:
-            print("  No chunk mapping available")
-
-        chunks = result.get("chunks")
-        if chunks:
-            print("\n" + "=" * 60)
-            print("=== Chunks (Structured) ===")
-            print("=" * 60)
-            for ch in chunks:
-                print(f"\n  Chunk ID: {ch.id}")
-                print(f"  Content (first 100 chars): {ch.content[:100]}...")
-        
-        print("\n" + "=" * 60)
         print("Test completed!")
         print("=" * 60)
         

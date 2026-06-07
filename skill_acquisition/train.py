@@ -112,9 +112,9 @@ async def main(args):
                     EDGE_EXTRACTION_PROMPT,
                     max_experiences=args.max_experiences,
             )
-            # Duplicate for GRPO
-            print(f"GRPO rollout number: {args.grpo_n}")
-            formatted_batch_data = formatted_batch_data * args.grpo_n
+            # Duplicate each sample for grouped rollouts.
+            print(f"Rollout group size: {args.group_size}")
+            formatted_batch_data = formatted_batch_data * args.group_size
 
             # Initialize verifier
             evaluator = KnowledgeGraphEvaluator(
@@ -177,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Training settings
     parser.add_argument("--epochs", type=int, default=1, help="Number of epochs")
     parser.add_argument("--batchsize", type=int, default=16, help="Batch size")
-    parser.add_argument("--grpo_n", type=int, default=4, help="Number of rollouts per sample for GRPO")
+    parser.add_argument("--group_size", type=int, default=4, help="Number of rollouts per sample")
 
     # evaluation settings
     parser.add_argument("--similarity_threshold", type=float, default=0.8, help="Similarity threshold for verification")
